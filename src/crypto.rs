@@ -129,11 +129,6 @@ pub(crate) fn decrypt_es_sparse_with_emulation_removal(
         counter += 1;
     }
 
-    if output.len() != es.len() {
-        let diff = es.len().saturating_sub(output.len());
-        if diff > 0 {
-            output.extend_from_slice(&es[es.len() - diff..]);
-        }
-    }
+    // Encryption's EBSP escaping is outside the cipher; do not pad output with trailing ciphertext bytes.
     output
 }

@@ -53,51 +53,76 @@ fn flush_pes_fn(
     let mut pes_remain = pes_buf.len();
     let mut pes_pos = 0usize;
 
-    for (i, h) in pes_headers.iter().enumerate() {
+    for h in pes_headers.iter() {
         let payload_cap = TS_PACKET_SIZE.saturating_sub(h.header_size);
 
         if pes_remain == 0 {
-            writer.write_all(&h.header_bytes)?;
-            let padding = vec![0xff; payload_cap];
-            writer.write_all(&padding)?;
-        } else if pes_remain < payload_cap {
-            if i == pes_headers.len() - 1 {
-                let mut hdr = h.header_bytes.clone();
-                let stuffing_needed = payload_cap - pes_remain;
-                let afc = (hdr[3] >> 4) & 0x03;
-
-                if afc == 1 {
-                    hdr[3] = (hdr[3] & 0x0F) | 0x30;
-                    if stuffing_needed == 1 {
-                        hdr.push(0x00);
-                    } else {
-                        hdr.push((stuffing_needed - 1) as u8);
-                        hdr.push(0x00);
-                        if stuffing_needed > 2 {
-                            hdr.extend(std::iter::repeat(0xff).take(stuffing_needed - 2));
-                        }
+            let mut hdr = h.header_bytes.clone();
+            let afc = (hdr[3] >> 4) & 0x03;
+            hdr[3] = (hdr[3] & 0x0F) | 0x20;
+            if afc == 1 {
+                if payload_cap == 1 {
+                    hdr.push(0x00);
+                } else {
+                    hdr.push((payload_cap - 1) as u8);
+                    hdr.push(0x00);
+                    if payload_cap > 2 {
+                        hdr.extend(std::iter::repeat(0xff).take(payload_cap - 2));
                     }
-                } else if afc == 3 {
-                    let af_len = hdr[4] as usize;
-                    let extra = stuffing_needed;
-                    hdr[4] = (af_len + extra) as u8;
-                    let mut new_hdr = Vec::with_capacity(hdr.len() + extra);
-                    new_hdr.extend_from_slice(&hdr[..5 + af_len]);
-                    new_hdr.extend(std::iter::repeat(0xff).take(extra));
-                    new_hdr.extend_from_slice(&hdr[5 + af_len..]);
-                    hdr = new_hdr;
                 }
-
-                writer.write_all(&hdr)?;
-                writer.write_all(&pes_buf[pes_pos..pes_pos + pes_remain])?;
-                pes_pos += pes_remain;
-                pes_remain = 0;
+            } else if afc == 3 {
+                let af_len = hdr[4] as usize;
+                hdr[4] = (af_len + payload_cap) as u8;
+                if af_len == 0 && payload_cap >= 1 {
+                    hdr.push(0x00);
+                    if payload_cap > 1 {
+                        hdr.extend(std::iter::repeat(0xff).take(payload_cap - 1));
+                    }
+                } else {
+                    hdr.extend(std::iter::repeat(0xff).take(payload_cap));
+                }
             } else {
-                writer.write_all(&h.header_bytes)?;
-                writer.write_all(&pes_buf[pes_pos..pes_pos + pes_remain])?;
-                pes_pos += pes_remain;
-                pes_remain = 0;
+                hdr.extend(std::iter::repeat(0xff).take(payload_cap));
             }
+            writer.write_all(&hdr)?;
+        } else if pes_remain < payload_cap {
+            let mut hdr = h.header_bytes.clone();
+            let stuffing_needed = payload_cap - pes_remain;
+            let afc = (hdr[3] >> 4) & 0x03;
+
+            if afc == 1 {
+                hdr[3] = (hdr[3] & 0x0F) | 0x30;
+                if stuffing_needed == 1 {
+                    hdr.push(0x00);
+                } else {
+                    hdr.push((stuffing_needed - 1) as u8);
+                    hdr.push(0x00);
+                    if stuffing_needed > 2 {
+                        hdr.extend(std::iter::repeat(0xff).take(stuffing_needed - 2));
+                    }
+                }
+            } else if afc == 3 {
+                let af_len = hdr[4] as usize;
+                let extra = stuffing_needed;
+                hdr[4] = (af_len + extra) as u8;
+                let mut new_hdr = Vec::with_capacity(hdr.len() + extra);
+                new_hdr.extend_from_slice(&hdr[..5 + af_len]);
+                if af_len == 0 && extra >= 1 {
+                    new_hdr.push(0x00);
+                    if extra > 1 {
+                        new_hdr.extend(std::iter::repeat(0xff).take(extra - 1));
+                    }
+                } else {
+                    new_hdr.extend(std::iter::repeat(0xff).take(extra));
+                }
+                new_hdr.extend_from_slice(&hdr[5 + af_len..]);
+                hdr = new_hdr;
+            }
+
+            writer.write_all(&hdr)?;
+            writer.write_all(&pes_buf[pes_pos..pes_pos + pes_remain])?;
+            pes_pos += pes_remain;
+            pes_remain = 0;
         } else {
             writer.write_all(&h.header_bytes)?;
             writer.write_all(&pes_buf[pes_pos..pes_pos + payload_cap])?;

@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "bbtsdecrypt"
-version = "0.6.6"
+version = "1.0.0"
 dependencies = [
  "aes",
 ]

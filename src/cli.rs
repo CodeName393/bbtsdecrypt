@@ -12,6 +12,7 @@ pub(crate) struct Cli {
 fn print_usage(program: &str) {
     eprintln!("Usage: {program} -i <input.bbts> -o <output.ts> -k <kid:key>");
     eprintln!("  kid:key = 32 hex characters : 32 hex characters");
+    eprintln!("  -V, --version   Print version information");
 }
 
 pub(crate) fn parse_cli() -> AppResult<Cli> {
@@ -38,6 +39,10 @@ pub(crate) fn parse_cli() -> AppResult<Cli> {
             }
             "-h" | "--help" => {
                 print_usage(&program);
+                std::process::exit(0);
+            }
+            "-V" | "--version" | "-version" => {
+                println!("bbtsdecrypt {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
             }
             other => {
